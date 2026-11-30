@@ -1,0 +1,14 @@
+{
+  "name": "qishui-discord-presence",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Qishui Music desktop now-playing activity for Discord on Windows",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "diagnose": "node src/index.mjs --diagnose",
+    "test": "node --test",
+    "build:windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging/build.ps1"
+  },
+  "engines": { "node": ">=22" }
+}
