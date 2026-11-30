@@ -7,6 +7,8 @@ $null = New-Item -ItemType Directory -Path $buildRoot,$dist -Force
 $compiler = Join-Path ([Environment]::GetFolderPath('Windows')) 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw '.NET Framework C# compiler was not found.' }
 $node = (Get-Command node.exe -ErrorAction Stop).Source
+$appVersion = (Get-Content -LiteralPath (Join-Path $workspace 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($appVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid application version.' }
 $nodeLicense = Join-Path (Split-Path -Parent $node) 'LICENSE'
 if (-not (Test-Path -LiteralPath $nodeLicense)) { throw 'The bundled Node.js license was not found.' }
 $version = & $node -p 'process.versions.node'
@@ -90,11 +92,19 @@ $zip = Join-Path $buildRoot ($stageName+'.zip')
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
 $output = if ($TestBuild) { $testOutput } else { $dist }
-$setup = Join-Path $output 'Qishui-Discord-Presence-Setup.exe'
+$setupName = if ($TestBuild) { 'Qishui-Discord-Presence-Setup.exe' } else { "Qishui-Discord-Presence-Setup-$appVersion.exe" }
+$setup = Join-Path $output $setupName
 & $compiler @common "/out:$setup" "/resource:$zip,payload.zip" @shared (Join-Path $PSScriptRoot 'Installer.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compile failed.' }
-$uninstall = Join-Path $output 'Qishui-Discord-Presence-Uninstall.exe'
+$uninstallName = if ($TestBuild) { 'Qishui-Discord-Presence-Uninstall.exe' } else { "Qishui-Discord-Presence-Uninstall-$appVersion.exe" }
+$uninstall = Join-Path $output $uninstallName
 Copy-Item -LiteralPath (Join-Path $stage 'Uninstall.exe') -Destination $uninstall -Force
+if (-not $TestBuild) {
+    foreach ($pair in @(@($setup,'Qishui-Discord-Presence-Setup.exe'),@($uninstall,'Qishui-Discord-Presence-Uninstall.exe'))) {
+        try { Copy-Item -LiteralPath $pair[0] -Destination (Join-Path $output $pair[1]) -Force -ErrorAction Stop }
+        catch { Write-Warning ("An older unversioned EXE is in use. Use the new versioned file: " + [IO.Path]::GetFileName($pair[0])) }
+    }
+}
 Get-Item -LiteralPath $setup,$uninstall | Select-Object FullName,Length
 Get-FileHash -LiteralPath $setup,$uninstall -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } |
     Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII

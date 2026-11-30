@@ -13,6 +13,14 @@ using Microsoft.Win32;
 
 namespace QishuiPresence {
     internal static class Setup {
+        static string SaveError(Exception error) {
+            try {
+                Directory.CreateDirectory(Product.DataRoot);
+                string file = Path.Combine(Product.DataRoot, "setup-error.log");
+                File.WriteAllText(file, DateTimeOffset.Now.ToString("o") + "\n" + error, Encoding.UTF8);
+                return file;
+            } catch { return null; }
+        }
         static void Install(bool desktop, bool autostart, bool launch, Action<string> progress) {
             string root = Path.GetFullPath(Product.Root);
             // The destination is a fixed product directory, never a parent/user folder.
@@ -72,8 +80,8 @@ namespace QishuiPresence {
         [STAThread] static int Main(string[] args) {
             bool silent = Array.IndexOf(args, "--silent") >= 0;
             if (silent) {
-                try { Install(false, false, false, delegate { }); return 0; }
-                catch (Exception ex) { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "setup-error.log"), ex.ToString()); return 1; }
+                try { Install(Array.IndexOf(args, "--desktop") >= 0, Array.IndexOf(args, "--autostart") >= 0, Array.IndexOf(args, "--launch") >= 0, delegate { }); return 0; }
+                catch (Exception ex) { SaveError(ex); return 1; }
             }
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             using (var form = new Form { Text = Product.Name + " 설치", ClientSize = new Size(550, 350), FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -101,7 +109,10 @@ namespace QishuiPresence {
                         form.Close();
                     } catch (Exception ex) {
                         installing = false; status.Text = "설치 실패"; button.Enabled = desktop.Enabled = autostart.Enabled = launch.Enabled = true;
-                        MessageBox.Show(form, ex.Message, Product.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        string log = SaveError(ex);
+                        string message = ex.GetBaseException().Message;
+                        if (log != null) message += "\n\n오류 기록: " + log;
+                        MessageBox.Show(form, message, Product.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 };
                 form.Controls.AddRange(new Control[] { title, body, path, desktop, autostart, launch, status, button });

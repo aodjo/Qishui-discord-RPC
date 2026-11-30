@@ -27,7 +27,7 @@ namespace QishuiPresence {
                 if (File.Exists(full)) File.Delete(full);
             }
             // User-created extra files are left in place; only product logs are removed.
-            foreach (string file in new[] { "presence.log", "self-test.log", "launcher.pid", "bridge.pid" }) {
+            foreach (string file in new[] { "presence.log", "self-test.log", "setup-error.log", "launcher.pid", "bridge.pid" }) {
                 string full = Path.Combine(Product.DataRoot, file); if (File.Exists(full)) File.Delete(full);
             }
             Product.RemoveEmpty(Product.DataRoot);

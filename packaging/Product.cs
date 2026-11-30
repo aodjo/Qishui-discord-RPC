@@ -2,10 +2,11 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
-using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace QishuiPresence {
@@ -19,7 +20,7 @@ namespace QishuiPresence {
         public const string Name = "汽水音乐 Discord 연동";
         public static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Id); } }
 #endif
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string LauncherName = "QishuiDiscordPresence.exe";
         public const string UninstallerName = "Uninstall.exe";
         public static string DataRoot { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Id); } }
@@ -114,27 +115,60 @@ namespace QishuiPresence {
                 return key != null && String.Equals(key.GetValue(Id) as string, Quote(LauncherPath), StringComparison.OrdinalIgnoreCase);
             }
         }
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        class ShellLink {}
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellLinkW {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, IntPtr findData, uint flags);
+            void GetIDList(out IntPtr list);
+            void SetIDList(IntPtr list);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int length);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int length);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+            void GetHotkey(out short hotkey);
+            void SetHotkey(short hotkey);
+            void GetShowCmd(out int command);
+            void SetShowCmd(int command);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+            void Resolve(IntPtr window, uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+        }
+        static void OnShellThread(Action action) {
+            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) { action(); return; }
+            Exception error = null;
+            var thread = new Thread(delegate() { try { action(); } catch (Exception ex) { error = ex; } });
+            thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+            if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
+        }
         public static void Shortcut(string filename, string target) {
             Directory.CreateDirectory(Path.GetDirectoryName(filename));
-            object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            object shortcut = null;
-            try {
-                shortcut = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { filename });
-                var type = shortcut.GetType();
-                type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { target });
-                type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { Root });
-                type.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { LauncherPath + ",0" });
-                type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
-            } finally { if (shortcut != null) Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
+            OnShellThread(delegate {
+                object shell = new ShellLink();
+                try {
+                    var link = (IShellLinkW)shell;
+                    link.SetPath(target); link.SetWorkingDirectory(Root);
+                    link.SetIconLocation(LauncherPath, 0); link.SetShowCmd(1);
+                    // IPersistFile uses Unicode paths, unlike WScript's legacy Save.
+                    ((System.Runtime.InteropServices.ComTypes.IPersistFile)shell).Save(filename, true);
+                } finally { Marshal.FinalReleaseComObject(shell); }
+            });
         }
         public static void RemoveShortcut(string filename, string target) {
             if (!File.Exists(filename)) return;
-            object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); object shortcut = null;
-            try {
-                shortcut = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { filename });
-                string existing = (string)shortcut.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null);
-                if (!String.IsNullOrEmpty(existing) && SamePath(existing, target)) File.Delete(filename);
-            } finally { if (shortcut != null) Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
+            OnShellThread(delegate {
+                object shell = new ShellLink();
+                try {
+                    ((System.Runtime.InteropServices.ComTypes.IPersistFile)shell).Load(filename, 0);
+                    var existing = new StringBuilder(32768);
+                    ((IShellLinkW)shell).GetPath(existing, existing.Capacity, IntPtr.Zero, 4);
+                    if (existing.Length > 0 && SamePath(existing.ToString(), target)) File.Delete(filename);
+                } finally { Marshal.FinalReleaseComObject(shell); }
+            });
         }
         public static void RemoveEmpty(string directory) {
             if (Directory.Exists(directory) && Directory.GetFileSystemEntries(directory).Length == 0) Directory.Delete(directory, false);

@@ -4,8 +4,8 @@ Windows의 汽水音乐(Qishui / Soda Music) PC 앱에서 곡명·가수·재생
 
 ## 설치 EXE
 
-- `dist/Qishui-Discord-Presence-Setup.exe`: 설치 프로그램. Node.js 런타임을 포함하므로 설치본 사용자는 Node.js를 따로 설치하지 않아도 됩니다.
-- `dist/Qishui-Discord-Presence-Uninstall.exe`: 삭제 프로그램. 설치 폴더의 `Uninstall.exe`나 Windows 앱 목록에서도 삭제할 수 있습니다.
+- `dist/Qishui-Discord-Presence-Setup-1.0.1.exe`: 설치 프로그램. Node.js 런타임을 포함하므로 설치본 사용자는 Node.js를 따로 설치하지 않아도 됩니다.
+- `dist/Qishui-Discord-Presence-Uninstall-1.0.1.exe`: 삭제 프로그램. 설치 폴더의 `Uninstall.exe`나 Windows 앱 목록에서도 삭제할 수 있습니다.
 - Windows 10/11 64비트용이며 관리자 권한 없이 `%LOCALAPPDATA%\Programs\QishuiDiscordPresence`에 설치합니다.
 - 설치 화면에서 바탕 화면 바로 가기, Windows 시작 시 자동 실행, 설치 후 실행을 선택할 수 있습니다. 자동 실행은 기본 해제되어 있습니다.
 - 실행하면 트레이 아이콘이 나타납니다. 메뉴에서 연동 켜기/끄기, 자동 실행, 설정, 로그, 종료를 선택합니다. 설정을 수정한 뒤에는 연동을 껐다 켜면 적용됩니다.
@@ -19,6 +19,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging/build.ps1
 ```
 
 `-TestBuild`로 빌드하면 `.build/test`의 별도 경로와 별도 삭제 등록 정보로 설치를 검증합니다. 이 테스트 빌드의 트레이는 읽기 전용 진단 모드로 실행하여 실제 Discord 연동을 방해하지 않습니다.
+
+중국어·한글 경로의 바로 가기 생성과 삭제는 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging/test-shortcuts.ps1`로 별도 검증합니다. 설치 실패의 상세 기록은 `%LOCALAPPDATA%\QishuiDiscordPresence\setup-error.log`에 저장합니다.
 
 ## 실행
 
